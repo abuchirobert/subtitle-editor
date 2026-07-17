@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASS Subtitle Editor</title>
+<style>
+  :root{
+    --bg:#14161a; --panel:#1d2026; --panel2:#232730; --border:#333945;
+    --text:#e6e8ec; --dim:#9aa3b2; --accent:#4da3ff; --accent2:#39c07c;
+    --row:#1a1d23; --rowAlt:#20242b; --rowSel:#173a2b; --rowActive:#1d3350;
+    --danger:#e05555;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{background:var(--bg); color:var(--text); font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; display:flex; flex-direction:column; overflow:hidden;}
+
+  /* ---------- top bar ---------- */
+  #topbar{display:flex; align-items:center; gap:10px; padding:8px 12px; background:var(--panel); border-bottom:1px solid var(--border); flex:0 0 auto;}
+  #topbar h1{font-size:14px; font-weight:600; margin-right:8px; white-space:nowrap;}
+  .btn{background:var(--panel2); color:var(--text); border:1px solid var(--border); border-radius:5px; padding:5px 12px; cursor:pointer; font-size:12.5px; white-space:nowrap;}
+  .btn:hover{border-color:var(--accent); color:#fff;}
+  .btn.primary{background:var(--accent); border-color:var(--accent); color:#08121f; font-weight:600;}
+  .btn.primary:hover{filter:brightness(1.1);}
+  .btn:disabled{opacity:.4; cursor:default;}
+  #fileinfo{color:var(--dim); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;}
+  #dirty{color:#ffb454; display:none;}
+  #asInfo{font-size:11.5px; white-space:nowrap; color:var(--dim);}
+  #asInfo.on{color:var(--accent2);}
+  #asInfo.err{color:var(--danger);}
+
+  /* ---------- main split ---------- */
+  #main{display:flex; flex-direction:column; flex:1; min-height:0;}
+  #upper{display:flex; flex:0 0 auto; gap:1px; background:var(--border); height:340px; min-height:200px;}
+  #videoPane{background:#000; position:relative; width:560px; min-width:320px; flex:0 0 auto; display:flex; align-items:center; justify-content:center; overflow:hidden;}
+  #video{max-width:100%; max-height:100%; display:block;}
+  #subOverlay{position:absolute; pointer-events:none; display:flex; flex-direction:column; justify-content:flex-end; overflow:hidden;}
+  .subline{width:100%; text-align:center; line-height:1.25; padding:0 12px;}
+  .subspan{display:inline-block; white-space:pre-wrap; line-height:1.25;}
+  #dropHint{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; color:var(--dim); text-align:center; padding:20px;}
+  #dropHint strong{color:var(--text); font-size:15px;}
+
+  #rightPane{flex:1; background:var(--panel); display:flex; flex-direction:column; min-width:0;}
+
+  /* ---------- timeline ---------- */
+  #timelineWrap{flex:0 0 96px; border-bottom:1px solid var(--border); position:relative; background:#101318; display:flex; flex-direction:column;}
+  #tlControls{display:flex; align-items:center; gap:8px; padding:3px 8px; font-size:11.5px; color:var(--dim); flex:0 0 auto;}
+  #tlControls select{background:var(--panel2); color:var(--text); border:1px solid var(--border); border-radius:4px; font-size:11.5px; padding:1px 4px;}
+  #tlScroll{flex:1; overflow-x:auto; overflow-y:hidden; position:relative;}
+  #tlCanvas{display:block; height:100%; cursor:crosshair; position:sticky; left:0; top:0;}
+  #tlSpacer{position:absolute; top:0; left:0; height:1px;}
+
+  /* ---------- edit panel ---------- */
+  #editPanel{flex:1; display:flex; flex-direction:column; padding:8px 10px; gap:6px; min-height:0;}
+  #editRow1{display:flex; align-items:center; gap:6px; flex-wrap:wrap;}
+  #editRow1 label{color:var(--dim); font-size:11.5px;}
+  input.time{width:96px; background:#0f1216; color:var(--text); border:1px solid var(--border); border-radius:4px; padding:4px 6px; font:12.5px ui-monospace,Menlo,monospace; text-align:center;}
+  input.time:focus{border-color:var(--accent); outline:none;}
+  input.time.bad{border-color:var(--danger);}
+  .mini{padding:4px 8px; font-size:11.5px;}
+  #editFields{display:flex; gap:6px; align-items:center;}
+  #editFields input[type=text]{background:#0f1216; color:var(--text); border:1px solid var(--border); border-radius:4px; padding:4px 6px; font-size:12.5px; width:110px;}
+  #editText{flex:1; background:#0f1216; color:var(--text); border:1px solid var(--border); border-radius:4px; padding:6px 8px; font-size:14px; resize:none; min-height:0;}
+  #editText:focus{border-color:var(--accent); outline:none;}
+  #curTime{font:12px ui-monospace,Menlo,monospace; color:var(--accent); min-width:110px;}
+  #editHint{color:var(--dim); font-size:11px;}
+
+  /* ---------- grid ---------- */
+  #gridWrap{flex:1; overflow:auto; min-height:0; background:var(--bg);}
+  table{border-collapse:collapse; width:100%; font-size:12.5px; table-layout:fixed;}
+  th.cNum{width:36px;} th.cT{width:108px;} th.cCps{width:42px;} th.cStyle{width:116px;} th.cActor{width:104px;} th.cTools{width:92px;}
+  thead th{position:sticky; top:0; background:#2a3947; color:#dfe7f0; text-align:left; padding:4px 8px; font-weight:600; z-index:2; border-right:1px solid #22303c; user-select:none;}
+  tbody td{padding:2px 8px; border-bottom:1px solid #14171c; border-right:1px solid #1b1f26; vertical-align:middle;}
+  tbody tr{background:var(--row);}
+  tbody tr:nth-child(even){background:var(--rowAlt);}
+  tbody tr:hover{background:#262b34;}
+  tbody tr.sel{background:var(--rowSel); outline:1px solid var(--accent2); outline-offset:-1px;}
+  tbody tr.playing td:first-child{color:var(--accent2); font-weight:700;}
+  td.num{color:var(--dim); text-align:right; width:36px; cursor:pointer;}
+  td .cellT{width:90px; background:transparent; border:1px solid transparent; border-radius:3px; color:var(--text); font:12px ui-monospace,Menlo,monospace; padding:2px 4px; text-align:center;}
+  td .cellT:hover{border-color:var(--border);}
+  td .cellT:focus{background:#0f1216; border-color:var(--accent); outline:none;}
+  td .cellT.bad{border-color:var(--danger);}
+  td.cps{width:36px; text-align:right; color:var(--dim);}
+  td.cps.hot{color:#ff8f5a; font-weight:600;}
+  td .cellTxt{width:100%; background:transparent; border:1px solid transparent; border-radius:3px; color:var(--text); font-size:12.5px; padding:2px 4px;}
+  td .cellTxt:hover{border-color:var(--border);}
+  td .cellTxt:focus{background:#0f1216; border-color:var(--accent); outline:none;}
+  td.styleCol,td.actorCol{white-space:nowrap; overflow:hidden;}
+  td .cellSel{width:100%; background:transparent; border:1px solid transparent; border-radius:3px; color:var(--text); font-size:12px; padding:2px 1px; cursor:pointer;}
+  td .cellSel:hover{border-color:var(--border);}
+  td .cellSel:focus{background:#0f1216; border-color:var(--accent); outline:none;}
+  td .cellSel option{background:var(--panel2); color:var(--text);}
+  td.tools{width:88px; white-space:nowrap;}
+  .rowBtn{background:transparent; border:1px solid transparent; color:var(--dim); border-radius:3px; cursor:pointer; font-size:12px; padding:1px 4px;}
+  .rowBtn:hover{color:#fff; border-color:var(--border); background:var(--panel2);}
+  #statusbar{flex:0 0 auto; display:flex; gap:16px; padding:4px 12px; background:var(--panel); border-top:1px solid var(--border); color:var(--dim); font-size:11.5px;}
+  input[type=file]{display:none;}
+  label.chk{display:flex; align-items:center; gap:4px; color:var(--dim); font-size:11.5px; cursor:pointer; user-select:none;}
+  #edStyle{background:#0f1216; color:var(--text); border:1px solid var(--border); border-radius:4px; padding:4px 6px; font-size:12.5px; width:130px;}
+  #edStyle option{background:var(--panel2);}
+
+  /* ---------- style manager ---------- */
+  #smModal{position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:50;}
+  #smModal[hidden]{display:none;}
+  #smBox{width:740px; max-width:95vw; max-height:92vh; background:var(--panel); border:1px solid var(--border); border-radius:8px; display:flex; flex-direction:column; box-shadow:0 12px 40px rgba(0,0,0,.5);}
+  #smHead{display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--border); font-weight:600;}
+  #smBody{display:flex; min-height:0; flex:1;}
+  #smLeft{width:190px; border-right:1px solid var(--border); display:flex; flex-direction:column; padding:10px; gap:8px;}
+  #smNames{flex:1; background:#0f1216; color:var(--text); border:1px solid var(--border); border-radius:4px; min-height:220px; font-size:13px;}
+  #smNames option{padding:4px 8px;}
+  #smBtns{display:flex; gap:6px; flex-wrap:wrap;}
+  #smRight{flex:1; padding:12px 14px; overflow-y:auto; display:flex; flex-direction:column; gap:10px;}
+  .smRow{display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
+  .smRow > label{color:var(--dim); font-size:11.5px; min-width:82px;}
+  .smRow input[type=text],.smRow input[type=number]{background:#0f1216; color:var(--text); border:1px solid var(--border); border-radius:4px; padding:4px 6px; font-size:12.5px;}
+  .smRow input[type=number]{width:62px;}
+  .smRow input[type=color]{width:36px; height:25px; border:1px solid var(--border); border-radius:4px; background:none; padding:0 2px; cursor:pointer;}
+  .smRow input[type=range]{width:100px;}
+  .opLbl{font-size:11px; color:var(--dim); width:38px; text-align:right;}
+  #smAlignGrid{display:grid; grid-template-columns:repeat(3,28px); gap:4px;}
+  #smAlignGrid button{background:var(--panel2); border:1px solid var(--border); border-radius:4px; color:var(--dim); cursor:pointer; height:24px; font-size:11px;}
+  #smAlignGrid button.on{background:var(--accent); color:#08121f; border-color:var(--accent); font-weight:700;}
+  #smPreview{background:#2b2e35; border:1px solid var(--border); border-radius:5px; height:120px; display:flex; align-items:flex-end; justify-content:center; overflow:hidden; padding:10px;}
+  .tgl{background:var(--panel2); border:1px solid var(--border); color:var(--dim); border-radius:4px; padding:3px 11px; cursor:pointer; font-weight:700; font-size:13px;}
+  .tgl.on{color:#fff; border-color:var(--accent); background:#1d3350;}
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <h1>ASS Subtitle Editor</h1>
+  <button class="btn" id="btnLoadVideo">Load Video</button>
+  <button class="btn" id="btnLoadAss">Load .ass</button>
+  <button class="btn primary" id="btnExport" disabled>Save .ass</button>
+  <button class="btn" id="btnAddLine" disabled>+ Line</button>
+  <button class="btn" id="btnSort" disabled>Sort by time</button>
+  <button class="btn" id="btnStyles" disabled>Styles…</button>
+  <button class="btn" id="btnUndo" disabled title="Undo (Ctrl+Z)">↩ Undo</button>
+  <button class="btn" id="btnRedo" disabled title="Redo (Ctrl+Y)">↪ Redo</button>
+  <span id="fileinfo">No files loaded — drop a video and a .ass file anywhere</span>
+  <span id="asInfo" title="Autosave status"></span>
+  <span id="dirty">● unsaved</span>
+  <input type="file" id="videoInput" accept="video/*,.mkv,.mov,.mp4,.webm,.m4v">
+  <input type="file" id="assInput" accept=".ass,.ssa">
+</div>
+
+<div id="main">
+  <div id="upper">
+    <div id="videoPane">
+      <video id="video" playsinline></video>
+      <div id="subOverlay"></div>
+      <div id="dropHint">
+        <strong>Drop a video + .ass file here</strong>
+        <span>or use the Load buttons above.<br>Subtitles render live on the video; edit lines and timestamps below.</span>
+      </div>
+    </div>
+    <div id="rightPane">
+      <div id="timelineWrap">
+        <div id="tlControls">
+          <span>Timeline</span>
+          <select id="tlZoom">
+            <option value="fit">Fit</option>
+            <option value="10">10 px/s</option>
+            <option value="30" selected>30 px/s</option>
+            <option value="60">60 px/s</option>
+            <option value="120">120 px/s</option>
+          </select>
+          <label class="chk"><input type="checkbox" id="tlFollow" checked> follow playhead</label>
+          <span style="flex:1"></span>
+          <span id="tlHint">drag playhead/ruler = scrub · drag block = move · drag edge = retime · S = split</span>
+        </div>
+        <div id="tlScroll"><canvas id="tlCanvas"></canvas><div id="tlSpacer"></div></div>
+      </div>
+
+      <div id="editPanel">
+        <div id="editRow1">
+          <button class="btn mini" id="btnPlayPause">▶</button>
+          <span id="curTime">0:00:00.00</span>
+          <label>Start</label>
+          <input class="time" id="edStart" placeholder="0:00:00.00">
+          <button class="btn mini" id="btnSetStart" title="Set start to current video time [">⇤ playhead</button>
+          <label>End</label>
+          <input class="time" id="edEnd" placeholder="0:00:00.00">
+          <button class="btn mini" id="btnSetEnd" title="Set end to current video time ]">⇥ playhead</button>
+          <button class="btn mini" id="btnPlayLine" title="Play this line">▶ line</button>
+          <button class="btn mini" id="btnSplit" title="Split the line under the playhead into two (S or Ctrl+B)">✂ split</button>
+          <button class="btn mini" id="btnDelLine" title="Delete selected line" style="color:var(--danger)">✕</button>
+        </div>
+        <div id="editFields">
+          <select id="edStyle" title="Style"></select>
+          <input type="text" id="edActor" placeholder="Actor">
+          <span id="editHint">Space = play/pause · [ / ] = set start/end · S = split at playhead · Ctrl+Z / Y = undo / redo · ↑↓ = prev/next</span>
+        </div>
+        <textarea id="editText" placeholder="Select a line below to edit its text…" rows="3"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div id="gridWrap">
+    <table>
+      <thead>
+        <tr><th class="cNum">#</th><th class="cT">Start</th><th class="cT">End</th><th class="cCps">CPS</th><th class="cStyle">Style</th><th class="cActor">Actor</th><th>Text</th><th class="cTools"></th></tr>
+      </thead>
+      <tbody id="grid"></tbody>
+    </table>
+  </div>
+
+  <div id="statusbar">
+    <span id="stLines">0 lines</span>
+    <span id="stSel">—</span>
+    <span style="flex:1"></span>
+    <span>Autosave writes straight back to your .ass file (Chrome/Edge) · “Save .ass” downloads a copy · everything runs locally in your browser</span>
+  </div>
+</div>
+
+<div id="smModal" hidden>
+  <div id="smBox">
+    <div id="smHead"><span>Style Manager</span><button class="btn mini" id="smClose">✕ Close</button></div>
+    <div id="smBody">
+      <div id="smLeft">
+        <select id="smNames" size="12"></select>
+        <div id="smBtns">
+          <button class="btn mini" id="smNew">New</button>
+          <button class="btn mini" id="smCopy">Copy</button>
+          <button class="btn mini" id="smDel" style="color:var(--danger)">Delete</button>
+        </div>
+      </div>
+      <div id="smRight">
+        <div class="smRow"><label>Name</label><input type="text" id="smName" style="flex:1"></div>
+        <div class="smRow"><label>Font</label><input type="text" id="smFont" style="flex:1"><input type="number" id="smSize" min="1" max="400" step="1" title="Font size"><button class="tgl" id="smBold" title="Bold">B</button><button class="tgl" id="smItalic" style="font-style:italic" title="Italic">I</button></div>
+        <div class="smRow"><label>Text color</label><input type="color" id="smPrimC"><input type="range" id="smPrimA" min="0" max="100" value="100" title="Opacity"><span class="opLbl" id="smPrimAL">100%</span></div>
+        <div class="smRow"><label id="smOutLbl">Outline color</label><input type="color" id="smOutC"><input type="range" id="smOutA" min="0" max="100" value="100" title="Opacity"><span class="opLbl" id="smOutAL">100%</span></div>
+        <div class="smRow"><label>Shadow color</label><input type="color" id="smBackC"><input type="range" id="smBackA" min="0" max="100" value="100" title="Opacity"><span class="opLbl" id="smBackAL">100%</span></div>
+        <div class="smRow">
+          <label>Opaque box</label><input type="checkbox" id="smBox3" title="BorderStyle 3 — draw a filled box behind the text (box uses the outline color)">
+          <label style="min-width:0">Outline</label><input type="number" id="smOutW" min="0" max="30" step="0.5" title="Outline width (or box padding when opaque box is on)">
+          <label style="min-width:0">Shadow</label><input type="number" id="smShadW" min="0" max="30" step="0.5" title="Shadow distance">
+        </div>
+        <div class="smRow">
+          <label>Alignment</label>
+          <div id="smAlignGrid"></div>
+          <label style="min-width:0">Margins L / R / V</label>
+          <input type="number" id="smMl" min="0" max="999"><input type="number" id="smMr" min="0" max="999"><input type="number" id="smMv" min="0" max="999">
+        </div>
+        <div id="smPreview"><span class="subspan" id="smPrevSpan">Do you have a medical marijuana card?</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+/* ================= state ================= */
+let subs = [];            // {start,end,style,actor,text, layer,marginL,marginR,marginV,effect, isComment}
+let styles = {};          // name -> style object
+let styleOrder = [];
+let scriptInfo = [];      // raw lines of [Script Info]
+let otherSections = [];   // raw text of sections we don't edit (fonts etc.)
+let playResX = 384, playResY = 288;
+let assName = "subtitles.ass", videoName = "";
+let selIdx = -1;
+let dirty = false;
+let eventFormat = ["Layer","Start","End","Style","Name","MarginL","MarginR","MarginV","Effect","Text"];
+
+const $ = id => document.getElementById(id);
+const video = $("video"), overlay = $("subOverlay"), grid = $("grid");
+const tlScroll = $("tlScroll"), tlCanvas = $("tlCanvas"), ctx = tlCanvas.getContext("2d");
+
+/* ================= time helpers ================= */
+function toSec(str){
+  const m = /^(\d+):([0-5]?\d):([0-5]?\d)[.,](\d{1,3})$/.exec(str.trim());
+  if(!m) return null;
+  const cs = m[4].length === 3 ? +m[4]/1000 : +m[4]/Math.pow(10, m[4].length);
+  return (+m[1])*3600 + (+m[2])*60 + (+m[3]) + cs;
+}
+function fmt(sec){
+  let total = Math.round(Math.max(0, sec) * 100); // centiseconds
+  const cs = total % 100; total = (total - cs) / 100;
+  const s = total % 60; total = (total - s) / 60;
+  const m = total % 60; const h = (total - m) / 60;
+  return `${h}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}.${String(cs).padStart(2,"0")}`;
+}
+function plainText(t){ return t.replace(/\{[^}]*\}/g,"").replace(/\\N|\\n/g,"\n").replace(/\\h/g," "); }
+function cpsOf(s){
+  const dur = s.end - s.start;
+  if(dur <= 0) return 0;
+  return Math.round(plainText(s.text).replace(/\s/g,"").length / dur);
+}
+
+/* ================= ASS parsing ================= */
+function parseAssColor(v){ // &HAABBGGRR (AA: 00=opaque, FF=transparent)
+  const hex = String(v||"&H00FFFFFF").replace(/[&H]/gi,"").padStart(8,"0");
+  return { a: parseInt(hex.slice(0,2),16), b: parseInt(hex.slice(2,4),16),
+           g: parseInt(hex.slice(4,6),16), r: parseInt(hex.slice(6,8),16) };
+}
+function assColor(v){
+  const c = parseAssColor(v);
+  return `rgba(${c.r},${c.g},${c.b},${(255-c.a)/255})`;
+}
+function makeAssColor(rgbHex, alphaByte){
+  const r = parseInt(rgbHex.slice(1,3),16), g = parseInt(rgbHex.slice(3,5),16), b = parseInt(rgbHex.slice(5,7),16);
+  const h = n => n.toString(16).toUpperCase().padStart(2,"0");
+  return "&H" + h(alphaByte) + h(b) + h(g) + h(r);
+}
+function rgbHexOf(v){ const c = parseAssColor(v); const h = n => n.toString(16).padStart(2,"0"); return "#"+h(c.r)+h(c.g)+h(c.b); }
+function alphaByteOf(v){ return parseAssColor(v).a; }
+function parseAss(text){
+  subs = []; styles = {}; styleOrder = []; scriptInfo = []; otherSections = [];
+  playResX = 384; playResY = 288;
+  let section = "", styleFormat = [], evFormat = null;
+  const lines = text.split(/\r?\n/);
+  let otherBuf = null;
+  for(const raw of lines){
+    const line = raw.trim();
+    const secM = /^\[(.+)\]$/.exec(line);
+    if(secM){
+      if(otherBuf) { otherSections.push(otherBuf.join("\n")); otherBuf = null; }
+      section = secM[1].toLowerCase();
+      if(!["script info","v4+ styles","v4 styles","events"].includes(section)){
+        otherBuf = [line];
+      }
+      continue;
+    }
+    if(otherBuf){ otherBuf.push(raw); continue; }
+    if(!line) continue;
+    if(section === "script info"){
+      scriptInfo.push(raw);
+      const m = /^(PlayResX|PlayResY)\s*:\s*(\d+)/i.exec(line);
+      if(m){ if(/x/i.test(m[1])) playResX = +m[2]; else playResY = +m[2]; }
+    } else if(section === "v4+ styles" || section === "v4 styles"){
+      let m;
+      if((m = /^Format\s*:\s*(.*)$/i.exec(line))){
+        styleFormat = m[1].split(",").map(s=>s.trim());
+      } else if((m = /^Style\s*:\s*(.*)$/i.exec(line))){
+        const vals = m[1].split(",");
+        const st = {};
+        styleFormat.forEach((f,i)=> st[f] = (vals[i]||"").trim());
+        styles[st.Name] = st; styleOrder.push(st.Name);
+      }
+    } else if(section === "events"){
+      let m;
+      if((m = /^Format\s*:\s*(.*)$/i.exec(line))){
+        evFormat = m[1].split(",").map(s=>s.trim());
+        eventFormat = evFormat;
+      } else if((m = /^(Dialogue|Comment)\s*:\s*(.*)$/i.exec(line))){
+        const isComment = /^Comment/i.test(m[1]);
+        const fmtF = evFormat || eventFormat;
+        const parts = m[2].split(",");
+        const vals = parts.slice(0, fmtF.length-1);
+        vals.push(parts.slice(fmtF.length-1).join(","));
+        const o = {};
+        fmtF.forEach((f,i)=> o[f] = vals[i] !== undefined ? vals[i] : "");
+        const st = toSec((o.Start||"").trim()), en = toSec((o.End||"").trim());
+        if(st === null || en === null) continue;
+        subs.push({
+          start: st, end: en,
+          style: (o.Style||"Default").trim(),
+          actor: (o.Name||"").trim(),
+          text: o.Text || "",
+          layer: (o.Layer||"0").trim(),
+          marginL:(o.MarginL||"0").trim(), marginR:(o.MarginR||"0").trim(), marginV:(o.MarginV||"0").trim(),
+          effect:(o.Effect||"").trim(),
+          isComment
+        });
+      }
+    }
+  }
+  if(otherBuf) otherSections.push(otherBuf.join("\n"));
+  if(!styleOrder.length){
+    styles.Default = {Name:"Default", Fontname:"Arial", Fontsize:"20", PrimaryColour:"&H00FFFFFF", OutlineColour:"&H00000000", Bold:"0", Italic:"0", Outline:"2", Shadow:"0", Alignment:"2", MarginV:"10"};
+    styleOrder.push("Default");
+  }
+}
+function buildAss(){
+  const out = [];
+  out.push("[Script Info]");
+  if(scriptInfo.length) out.push(...scriptInfo);
+  else out.push("Title: "+assName, "ScriptType: v4.00+", "PlayResX: "+playResX, "PlayResY: "+playResY);
+  out.push("", "[V4+ Styles]");
+  const sf = ["Name","Fontname","Fontsize","PrimaryColour","SecondaryColour","OutlineColour","BackColour","Bold","Italic","Underline","StrikeOut","ScaleX","ScaleY","Spacing","Angle","BorderStyle","Outline","Shadow","Alignment","MarginL","MarginR","MarginV","Encoding"];
+  out.push("Format: " + sf.join(", "));
+  for(const name of styleOrder){
+    const st = styles[name];
+    out.push("Style: " + sf.map(f => st[f] !== undefined ? st[f] : defStyleVal(f)).join(","));
+  }
+  out.push("", "[Events]");
+  out.push("Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text");
+  for(const s of subs){
+    out.push(`${s.isComment?"Comment":"Dialogue"}: ${s.layer},${fmt(s.start)},${fmt(s.end)},${s.style},${s.actor},${s.marginL},${s.marginR},${s.marginV},${s.effect},${s.text}`);
+  }
+  for(const sec of otherSections) out.push("", sec);
+  return out.join("\n") + "\n";
+}
+function defStyleVal(f){
+  const d = {SecondaryColour:"&H000000FF", BackColour:"&H00000000", Underline:"0", StrikeOut:"0", ScaleX:"100", ScaleY:"100", Spacing:"0", Angle:"0", BorderStyle:"1", Shadow:"0", MarginL:"10", MarginR:"10", Encoding:"1"};
+  return d[f] !== undefined ? d[f] : "0";
+}
+
+/* ================= overlay rendering ================= */
+function positionOverlay(){
+  const vp = $("videoPane"), vw = video.videoWidth, vh = video.videoHeight;
+  if(!vw || !vh){ overlay.style.display="none"; return; }
+  overlay.style.display="flex";
+  const pr = vp.getBoundingClientRect();
+  const scale = Math.min(pr.width/vw, pr.height/vh);
+  const w = vw*scale, h = vh*scale;
+  overlay.style.width = w+"px"; overlay.style.height = h+"px";
+  overlay.style.left = ((pr.width - w)/2)+"px";
+  overlay.style.top = ((pr.height - h)/2)+"px";
+}
+function applyStyleToSpan(span, st, fscale){
+  span.style.fontFamily = (st.Fontname||"Arial")+", Arial, sans-serif";
+  span.style.fontSize = Math.max(11, (parseFloat(st.Fontsize)||20) * fscale) + "px";
+  span.style.color = assColor(st.PrimaryColour);
+  span.style.fontStyle = (st.Italic === "-1" || st.Italic === "1") ? "italic" : "normal";
+  span.style.fontWeight = (st.Bold === "-1" || st.Bold === "1") ? "bold" : "normal";
+  const ow = Math.max(0, (parseFloat(st.Outline)||0) * fscale * 0.7);
+  const oc = assColor(st.OutlineColour || "&H00000000");
+  const bc = assColor(st.BackColour || "&H00000000");
+  const sh = (parseFloat(st.Shadow)||0) * fscale;
+  if(st.BorderStyle === "3"){
+    // Opaque box: the box is drawn with the outline colour; shadow uses back colour
+    span.style.background = oc;
+    const pad = Math.max(1, ow) + 1;
+    span.style.padding = `${pad}px ${pad*2+2}px`;
+    span.style.borderRadius = "2px";
+    span.style.textShadow = "none";
+    span.style.boxShadow = sh > 0 ? `${sh}px ${sh}px 0 ${bc}` : "none";
+    span.style.boxDecorationBreak = "clone"; span.style.webkitBoxDecorationBreak = "clone";
+  } else {
+    span.style.background = "transparent";
+    span.style.padding = "0";
+    span.style.borderRadius = "0";
+    span.style.boxShadow = "none";
+    const ts = [];
+    if(ow > 0) ts.push(`-${ow}px 0 ${oc}`,`${ow}px 0 ${oc}`,`0 -${ow}px ${oc}`,`0 ${ow}px ${oc}`,`-${ow}px -${ow}px ${oc}`,`${ow}px ${ow}px ${oc}`,`-${ow}px ${ow}px ${oc}`,`${ow}px -${ow}px ${oc}`);
+    if(sh > 0) ts.push(`${sh}px ${sh}px ${bc}`);
+    span.style.textShadow = ts.join(", ") || "none";
+  }
+}
+let lastOverlayKey = "";
+function renderOverlay(t){
+  const active = subs.filter(s => !s.isComment && t >= s.start && t < s.end);
+  const key = active.map(s => subs.indexOf(s)).join(",");
+  if(key === lastOverlayKey) return;
+  lastOverlayKey = key;
+  overlay.innerHTML = "";
+  const h = overlay.clientHeight || 1;
+  const fscale = h / playResY;
+  for(const s of active){
+    const st = styles[s.style] || styles[styleOrder[0]] || {};
+    const wrap = document.createElement("div");
+    wrap.className = "subline";
+    const span = document.createElement("span");
+    span.className = "subspan";
+    span.textContent = plainText(s.text);
+    applyStyleToSpan(span, st, fscale);
+    const align = parseInt(st.Alignment)||2;
+    const mv = (parseFloat(s.marginV) || parseFloat(st.MarginV) || 10) * fscale;
+    if(align >= 7){ overlay.style.justifyContent="flex-start"; wrap.style.marginTop = mv+"px"; }
+    else if(align >= 4){ overlay.style.justifyContent="center"; }
+    else { overlay.style.justifyContent="flex-end"; wrap.style.marginBottom = mv+"px"; }
+    wrap.style.textAlign = [1,4,7].includes(align) ? "left" : [3,6,9].includes(align) ? "right" : "center";
+    wrap.appendChild(span);
+    overlay.appendChild(wrap);
+  }
+}
+
+/* ================= grid ================= */
+function renderGrid(){
+  grid.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  subs.forEach((s, i) => {
+    const tr = document.createElement("tr");
+    tr.dataset.i = i;
+    if(i === selIdx) tr.classList.add("sel");
+    const cps = cpsOf(s);
+    tr.innerHTML =
+      `<td class="num">${i+1}</td>` +
+      `<td><input class="cellT" data-f="start" value="${fmt(s.start)}"></td>` +
+      `<td><input class="cellT" data-f="end" value="${fmt(s.end)}"></td>` +
+      `<td class="cps${cps>20?" hot":""}">${cps||""}</td>` +
+      `<td class="styleCol"><select class="cellSel" data-f="style">${styleOptionsHtml(s.style)}</select></td>` +
+      `<td class="actorCol"><input class="cellTxt" data-f="actor" value="${esc(s.actor)}"></td>` +
+      `<td><input class="cellTxt" data-f="text" value="${esc(s.text)}"></td>` +
+      `<td class="tools">` +
+        `<button class="rowBtn" data-act="play" title="Play from this line">▶</button>` +
+        `<button class="rowBtn" data-act="setStart" title="Set start = playhead">⇤</button>` +
+        `<button class="rowBtn" data-act="setEnd" title="Set end = playhead">⇥</button>` +
+      `</td>`;
+    frag.appendChild(tr);
+  });
+  grid.appendChild(frag);
+  $("stLines").textContent = subs.length + " lines";
+}
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;"); }
+
+function styleOptionsHtml(sel){
+  let o = styleOrder.map(n => `<option value="${esc(n)}"${n===sel?" selected":""}>${esc(n)}</option>`).join("");
+  if(sel && !styles[sel]) o = `<option value="${esc(sel)}" selected>${esc(sel)}</option>` + o;
+  return o;
+}
+
+function refreshRow(i){
+  const tr = grid.querySelector(`tr[data-i="${i}"]`);
+  if(!tr) return;
+  const s = subs[i];
+  tr.querySelector('[data-f="start"]').value = fmt(s.start);
+  tr.querySelector('[data-f="end"]').value = fmt(s.end);
+  tr.querySelector('[data-f="text"]').value = s.text;
+  tr.querySelector('[data-f="actor"]').value = s.actor;
+  tr.querySelector('[data-f="style"]').value = s.style;
+  const cps = cpsOf(s);
+  const cpsTd = tr.querySelector(".cps");
+  cpsTd.textContent = cps || ""; cpsTd.classList.toggle("hot", cps > 20);
+}
+
+grid.addEventListener("click", e => {
+  const tr = e.target.closest("tr"); if(!tr) return;
+  const i = +tr.dataset.i;
+  const btn = e.target.closest(".rowBtn");
+  if(btn){
+    select(i, false);
+    const s = subs[i];
+    if(btn.dataset.act === "play"){ video.currentTime = s.start + 0.001; video.play(); }
+    if(btn.dataset.act === "setStart"){ setTime(i, "start", video.currentTime); }
+    if(btn.dataset.act === "setEnd"){ setTime(i, "end", video.currentTime); }
+    return;
+  }
+  if(e.target.classList.contains("cellT") || e.target.classList.contains("cellTxt") || e.target.classList.contains("cellSel")){
+    select(i, false); return;
+  }
+  select(i, true); // clicking # or empty cell seeks
+});
+grid.addEventListener("change", e => {
+  const tr = e.target.closest("tr"); if(!tr) return;
+  const i = +tr.dataset.i, f = e.target.dataset.f, s = subs[i];
+  if(f === "text"){ pushHistory("gtext:"+i); s.text = e.target.value; markDirty(); refreshRow(i); if(i===selIdx) loadEditor(i); lastOverlayKey=""; drawTimeline(); }
+  else if(f === "style"){ pushHistory(null); s.style = e.target.value; markDirty(); lastOverlayKey=""; if(i===selIdx) loadEditor(i); }
+  else if(f === "actor"){ pushHistory("gactor:"+i); s.actor = e.target.value; markDirty(); if(i===selIdx) loadEditor(i); }
+  else if(f === "start" || f === "end"){
+    const v = toSec(e.target.value);
+    if(v === null){ e.target.classList.add("bad"); e.target.value = fmt(s[f]); setTimeout(()=>e.target.classList.remove("bad"), 900); return; }
+    setTime(i, f, v);
+  }
+});
+
+/* ================= undo / redo ================= */
+const undoStack = [], redoStack = [];
+let lastPushTag = null, lastPushTime = 0;
+function snapshot(){ return JSON.stringify({subs, styles, styleOrder}); }
+function pushHistory(tag){
+  const now = Date.now();
+  if(tag && tag === lastPushTag && now - lastPushTime < 900){ lastPushTime = now; return; }
+  const snap = snapshot();
+  if(undoStack.length && undoStack[undoStack.length-1] === snap){ lastPushTag = tag; lastPushTime = now; return; }
+  undoStack.push(snap);
+  if(undoStack.length > 200) undoStack.shift();
+  redoStack.length = 0;
+  lastPushTag = tag; lastPushTime = now;
+  updateUndoUI();
+}
+function restoreSnap(json){
+  const o = JSON.parse(json);
+  subs = o.subs; styles = o.styles; styleOrder = o.styleOrder;
+  if(selIdx >= subs.length) selIdx = subs.length - 1;
+  renderGrid();
+  if(selIdx >= 0){ const k = selIdx; selIdx = -1; select(k, false); }
+  else { $("stSel").textContent = "—"; }
+  lastOverlayKey = ""; drawTimeline(); markDirty();
+  if(!$("smModal").hidden){ if(!styles[smCur]) smCur = styleOrder[0]; buildSmNames(); smFill(); }
+}
+function undo(){ if(!undoStack.length) return; redoStack.push(snapshot()); restoreSnap(undoStack.pop()); lastPushTag = null; updateUndoUI(); }
+function redo(){ if(!redoStack.length) return; undoStack.push(snapshot()); restoreSnap(redoStack.pop()); lastPushTag = null; updateUndoUI(); }
+function updateUndoUI(){ $("btnUndo").disabled = !undoStack.length; $("btnRedo").disabled = !redoStack.length; }
+$("btnUndo").onclick = undo;
+$("btnRedo").onclick = redo;
+
+/* ================= split ================= */
+function splitAtPlayhead(){
+  const t = video.currentTime;
+  const i = subs.findIndex(s => t > s.start + 0.02 && t < s.end - 0.02);
+  if(i < 0) return;
+  pushHistory(null);
+  const s = subs[i];
+  const cut = Math.round(t*100)/100;
+  const right = {...s, start: cut};
+  s.end = cut;
+  subs.splice(i+1, 0, right);
+  markDirty(); renderGrid(); drawTimeline(); lastOverlayKey = "";
+  select(i+1, false);
+}
+$("btnSplit").onclick = splitAtPlayhead;
+
+function setTime(i, field, v){
+  pushHistory("time:"+i+":"+field);
+  const s = subs[i];
+  s[field] = Math.max(0, Math.round(v*100)/100);
+  if(s.end <= s.start){
+    if(field === "start") s.end = s.start + 0.5; else s.start = Math.max(0, s.end - 0.5);
+  }
+  markDirty(); refreshRow(i);
+  if(i === selIdx) loadEditor(i);
+  lastOverlayKey = ""; drawTimeline();
+}
+
+function select(i, seek){
+  if(i < 0 || i >= subs.length) return;
+  const prev = grid.querySelector("tr.sel"); if(prev) prev.classList.remove("sel");
+  selIdx = i;
+  const tr = grid.querySelector(`tr[data-i="${i}"]`);
+  if(tr){ tr.classList.add("sel"); tr.scrollIntoView({block:"nearest"}); }
+  loadEditor(i);
+  $("stSel").textContent = `line ${i+1}: ${fmt(subs[i].start)} → ${fmt(subs[i].end)}`;
+  if(seek && video.src){ video.currentTime = subs[i].start + 0.001; }
+  drawTimeline();
+}
+
+/* ================= edit panel ================= */
+function loadEditor(i){
+  const s = subs[i];
+  $("edStart").value = fmt(s.start);
+  $("edEnd").value = fmt(s.end);
+  $("edStyle").innerHTML = styleOptionsHtml(s.style);
+  $("edActor").value = s.actor;
+  $("editText").value = s.text;
+}
+function applyEditorTime(field, inputEl){
+  if(selIdx < 0) return;
+  const v = toSec(inputEl.value);
+  if(v === null){ inputEl.classList.add("bad"); inputEl.value = fmt(subs[selIdx][field]); setTimeout(()=>inputEl.classList.remove("bad"),900); return; }
+  setTime(selIdx, field, v);
+}
+$("edStart").addEventListener("change", e => applyEditorTime("start", e.target));
+$("edEnd").addEventListener("change", e => applyEditorTime("end", e.target));
+$("editText").addEventListener("input", () => {
+  if(selIdx < 0) return;
+  pushHistory("etext:"+selIdx);
+  subs[selIdx].text = $("editText").value.replace(/\n/g, "\\N");
+  markDirty(); refreshRow(selIdx); lastOverlayKey = "";
+});
+$("edStyle").addEventListener("change", () => { if(selIdx<0) return; pushHistory(null); subs[selIdx].style = $("edStyle").value; markDirty(); refreshRow(selIdx); lastOverlayKey=""; });
+$("edActor").addEventListener("change", () => { if(selIdx<0) return; pushHistory("eactor:"+selIdx); subs[selIdx].actor = $("edActor").value; markDirty(); refreshRow(selIdx); });
+$("btnSetStart").onclick = () => { if(selIdx>=0) setTime(selIdx, "start", video.currentTime); };
+$("btnSetEnd").onclick = () => { if(selIdx>=0) setTime(selIdx, "end", video.currentTime); };
+$("btnPlayLine").onclick = () => {
+  if(selIdx<0) return;
+  const s = subs[selIdx];
+  video.currentTime = s.start + 0.001; video.play();
+  const stopAt = () => { if(video.currentTime >= s.end){ video.pause(); video.removeEventListener("timeupdate", stopAt); } };
+  video.addEventListener("timeupdate", stopAt);
+};
+$("btnDelLine").onclick = () => {
+  if(selIdx<0) return;
+  pushHistory(null);
+  subs.splice(selIdx, 1); markDirty(); renderGrid(); drawTimeline(); lastOverlayKey="";
+  if(selIdx >= subs.length) selIdx = subs.length-1;
+  if(selIdx >= 0) select(selIdx, false); else { $("stSel").textContent="—"; }
+};
+$("btnPlayPause").onclick = () => { video.paused ? video.play() : video.pause(); };
+$("btnAddLine").onclick = () => {
+  pushHistory(null);
+  const t = video.currentTime || 0;
+  const s = {start:t, end:t+2, style: styleOrder[0]||"Default", actor:"", text:"New subtitle", layer:"0", marginL:"0", marginR:"0", marginV:"0", effect:"", isComment:false};
+  let at = subs.findIndex(x => x.start > t);
+  if(at < 0) at = subs.length;
+  subs.splice(at, 0, s);
+  markDirty(); renderGrid(); drawTimeline(); select(at, false);
+  $("editText").focus(); $("editText").select();
+};
+$("btnSort").onclick = () => {
+  pushHistory(null);
+  const cur = selIdx >= 0 ? subs[selIdx] : null;
+  subs.sort((a,b)=>a.start-b.start);
+  selIdx = cur ? subs.indexOf(cur) : -1;
+  markDirty(); renderGrid(); if(selIdx>=0) select(selIdx,false);
+};
+
+/* ================= keyboard ================= */
+document.addEventListener("keydown", e => {
+  const inField = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  if((e.ctrlKey || e.metaKey) && !inField){
+    const k = e.key.toLowerCase();
+    if(k === "z"){ e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+    if(k === "y"){ e.preventDefault(); redo(); return; }
+    if(k === "b"){ e.preventDefault(); splitAtPlayhead(); return; }
+  }
+  if(e.key === " " && !inField){ e.preventDefault(); video.paused ? video.play() : video.pause(); }
+  if(inField && document.activeElement.tagName !== "TEXTAREA" && e.key === "Enter"){ document.activeElement.blur(); }
+  if(!inField && !e.ctrlKey && !e.metaKey){
+    if((e.key === "s" || e.key === "S")){ e.preventDefault(); splitAtPlayhead(); }
+    if(e.key === "[" && selIdx>=0){ e.preventDefault(); setTime(selIdx,"start",video.currentTime); }
+    if(e.key === "]" && selIdx>=0){ e.preventDefault(); setTime(selIdx,"end",video.currentTime); }
+    if(e.key === "ArrowUp"){ e.preventDefault(); select(Math.max(0, selIdx-1), true); }
+    if(e.key === "ArrowDown"){ e.preventDefault(); select(Math.min(subs.length-1, selIdx+1), true); }
+    if(e.key === "ArrowLeft"){ e.preventDefault(); video.currentTime = Math.max(0, video.currentTime - (e.shiftKey?0.04:1)); }
+    if(e.key === "ArrowRight"){ e.preventDefault(); video.currentTime += (e.shiftKey?0.04:1); }
+  }
+});
+
+/* ================= timeline ================= */
+let pxPerSec = 30;
+function tlDur(){ return video.duration || Math.max(0, ...subs.map(s=>s.end), 60); }
+function drawTimeline(){
+  const W = tlScroll.clientWidth, H = tlScroll.clientHeight;
+  if(W<=0||H<=0) return;
+  const dur = tlDur();
+  pxPerSec = $("tlZoom").value === "fit" ? (W-2)/dur : +$("tlZoom").value;
+  $("tlSpacer").style.width = Math.max(W, Math.ceil(dur*pxPerSec)) + "px";
+  const off = tlScroll.scrollLeft;
+  const dpr = window.devicePixelRatio || 1;
+  tlCanvas.style.width = W+"px"; tlCanvas.style.height = H+"px";
+  if(tlCanvas.width !== Math.floor(W*dpr) || tlCanvas.height !== Math.floor(H*dpr)){
+    tlCanvas.width = Math.floor(W*dpr); tlCanvas.height = Math.floor(H*dpr);
+  }
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle = "#101318"; ctx.fillRect(0,0,W,H);
+  const t0 = off/pxPerSec, t1 = (off+W)/pxPerSec;
+  // ruler (only visible range)
+  const step = niceStep();
+  ctx.font = "9px ui-monospace,monospace";
+  for(let t = Math.max(0, Math.floor(t0/step)*step); t <= Math.min(dur, t1); t += step){
+    const x = t*pxPerSec - off;
+    ctx.fillStyle="#2a2f3a"; ctx.fillRect(x,0,1,H);
+    ctx.fillStyle="#7c8595"; ctx.fillText(tick(t), x+3, 10);
+  }
+  // subtitle blocks (only visible)
+  subs.forEach((s,i)=>{
+    if(s.end < t0 || s.start > t1) return;
+    const x = s.start*pxPerSec - off, w = Math.max(2,(s.end-s.start)*pxPerSec);
+    ctx.fillStyle = i===selIdx ? "rgba(57,192,124,.75)" : "rgba(77,163,255,.45)";
+    ctx.fillRect(x, 18, w, H-24);
+    ctx.strokeStyle = i===selIdx ? "#39c07c" : "#4da3ff";
+    ctx.strokeRect(x+.5, 18.5, w-1, H-25);
+  });
+  // playhead + grab handle
+  const px = video.currentTime*pxPerSec - off;
+  ctx.fillStyle = "#ff5252";
+  ctx.fillRect(px-0.5, 0, 1.5, H);
+  ctx.beginPath();
+  ctx.moveTo(px-5, 0); ctx.lineTo(px+5, 0); ctx.lineTo(px, 9);
+  ctx.closePath(); ctx.fill();
+}
+function niceStep(){
+  const target = 80/pxPerSec;
+  const steps=[0.1,0.2,0.5,1,2,5,10,15,30,60,120,300,600,1200,1800,3600];
+  for(const s of steps) if(s>=target) return s;
+  return 3600;
+}
+tlScroll.addEventListener("scroll", drawTimeline);
+function tick(t){
+  const m=Math.floor(t/60), s=t%60;
+  return t<60 ? (Math.round(s*10)/10)+"s" : m+":"+String(Math.floor(s)).padStart(2,"0");
+}
+$("tlZoom").addEventListener("change", drawTimeline);
+new ResizeObserver(()=>{ drawTimeline(); positionOverlay(); }).observe(tlScroll);
+
+/* timeline mouse: scrub playhead (CapCut-style), click seek, drag blocks */
+let drag = null;  // {i, mode:'move'|'l'|'r', grabOff, moved}
+let scrub = false; // dragging the playhead
+function seekTo(t){ video.currentTime = Math.max(0, Math.min(video.duration || t, t)); }
+tlCanvas.addEventListener("mousedown", e => {
+  const r = tlCanvas.getBoundingClientRect();
+  const xv = e.clientX - r.left, y = e.clientY - r.top;
+  const x = xv + tlScroll.scrollLeft, t = x/pxPerSec;
+  const phX = video.currentTime*pxPerSec - tlScroll.scrollLeft;
+  // grab the playhead itself (no jump, just start scrubbing)
+  if(Math.abs(xv - phX) <= 6){ scrub = true; e.preventDefault(); return; }
+  // ruler strip always scrubs, even over blocks
+  if(y <= 16){ seekTo(t); scrub = true; e.preventDefault(); return; }
+  const EDGE = 5;
+  for(let i=subs.length-1; i>=0; i--){
+    const s = subs[i], x1 = s.start*pxPerSec, x2 = s.end*pxPerSec;
+    if(x >= x1-EDGE && x <= x2+EDGE){
+      let mode = "move";
+      if(Math.abs(x-x1) <= EDGE) mode = "l";
+      else if(Math.abs(x-x2) <= EDGE) mode = "r";
+      drag = {i, mode, grabOff: t - s.start, moved:false};
+      select(i, false);
+      e.preventDefault(); return;
+    }
+  }
+  // empty area: seek and keep scrubbing while held
+  seekTo(t); scrub = true; e.preventDefault();
+});
+window.addEventListener("mousemove", e => {
+  if(scrub){
+    const r = tlCanvas.getBoundingClientRect();
+    const xv = e.clientX - r.left;
+    // auto-scroll when scrubbing past the edges
+    if(xv > tlScroll.clientWidth - 12) tlScroll.scrollLeft += 16;
+    else if(xv < 12) tlScroll.scrollLeft -= 16;
+    seekTo((e.clientX - r.left + tlScroll.scrollLeft)/pxPerSec);
+    drawTimeline();
+    return;
+  }
+  if(!drag) return;
+  const r = tlCanvas.getBoundingClientRect();
+  const t = Math.max(0,(e.clientX - r.left + tlScroll.scrollLeft)/pxPerSec);
+  const s = subs[drag.i];
+  if(!drag.moved){ pushHistory(null); drag.moved = true; }
+  if(drag.mode === "move"){
+    const durL = s.end - s.start;
+    s.start = Math.max(0, t - drag.grabOff);
+    s.end = s.start + durL;
+  } else if(drag.mode === "l"){ s.start = Math.min(t, s.end - 0.1); }
+  else { s.end = Math.max(t, s.start + 0.1); }
+  refreshRow(drag.i); if(drag.i===selIdx) loadEditor(drag.i);
+  lastOverlayKey=""; drawTimeline();
+});
+window.addEventListener("mouseup", () => {
+  scrub = false;
+  if(drag && drag.moved){ const i = drag.i; subs[i].start = Math.round(subs[i].start*100)/100; subs[i].end = Math.round(subs[i].end*100)/100; refreshRow(i); if(i===selIdx) loadEditor(i); markDirty(); drawTimeline(); }
+  drag = null;
+});
+tlCanvas.addEventListener("mousemove", e => {
+  if(drag || scrub) return;
+  const r = tlCanvas.getBoundingClientRect();
+  const xv = e.clientX - r.left, y = e.clientY - r.top;
+  const x = xv + tlScroll.scrollLeft; const EDGE=5;
+  const phX = video.currentTime*pxPerSec - tlScroll.scrollLeft;
+  let cur = "crosshair";
+  if(Math.abs(xv - phX) <= 6){ cur = "ew-resize"; }
+  else if(y > 16){
+    for(const s of subs){
+      const x1=s.start*pxPerSec, x2=s.end*pxPerSec;
+      if(Math.abs(x-x1)<=EDGE || Math.abs(x-x2)<=EDGE){ cur="ew-resize"; break; }
+      if(x>x1 && x<x2){ cur="grab"; break; }
+    }
+  }
+  tlCanvas.style.cursor = cur;
+});
+
+/* ================= playback loop ================= */
+let lastPlayingRow = -1;
+function loop(){
+  const t = video.currentTime;
+  $("curTime").textContent = fmt(t);
+  renderOverlay(t);
+  if(!video.paused){
+    drawTimeline();
+    if($("tlFollow").checked && $("tlZoom").value !== "fit"){
+      const px = t*pxPerSec, vw = tlScroll.clientWidth;
+      if(px < tlScroll.scrollLeft + 40 || px > tlScroll.scrollLeft + vw - 40)
+        tlScroll.scrollLeft = px - vw/3;
+    }
+    // highlight playing row
+    const pi = subs.findIndex(s => !s.isComment && t >= s.start && t < s.end);
+    if(pi !== lastPlayingRow){
+      const old = grid.querySelector("tr.playing"); if(old) old.classList.remove("playing");
+      if(pi >= 0){
+        const tr = grid.querySelector(`tr[data-i="${pi}"]`);
+        if(tr){ tr.classList.add("playing"); if($("tlFollow").checked) tr.scrollIntoView({block:"nearest"}); }
+      }
+      lastPlayingRow = pi;
+    }
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+video.addEventListener("pause", () => { $("btnPlayPause").textContent = "▶"; drawTimeline(); });
+video.addEventListener("play", () => { $("btnPlayPause").textContent = "❚❚"; });
+video.addEventListener("seeked", drawTimeline);
+video.addEventListener("loadedmetadata", () => { positionOverlay(); drawTimeline(); });
+
+/* ================= style manager ================= */
+let smCur = null;
+function newStyleObj(name){
+  return {Name:name, Fontname:"Arial", Fontsize:"48", PrimaryColour:"&H00FFFFFF", SecondaryColour:"&H000000FF",
+    OutlineColour:"&H00000000", BackColour:"&H80000000", Bold:"0", Italic:"0", Underline:"0", StrikeOut:"0",
+    ScaleX:"100", ScaleY:"100", Spacing:"0", Angle:"0", BorderStyle:"1", Outline:"2", Shadow:"0",
+    Alignment:"2", MarginL:"10", MarginR:"10", MarginV:"10", Encoding:"1"};
+}
+function curStyle(){ return styles[smCur]; }
+function uniqueName(base){ let n = base, i = 2; while(styles[n]) n = base + " " + (i++); return n; }
+function refreshStyleUI(){
+  renderGrid();
+  if(selIdx >= 0){ const keep = selIdx; selIdx = -1; select(keep, false); }
+  else $("edStyle").innerHTML = styleOptionsHtml("");
+  lastOverlayKey = ""; drawTimeline();
+}
+function styleChanged(){ markDirty(); lastOverlayKey = ""; smPreviewRender(); }
+
+$("btnStyles").onclick = openSM;
+$("smClose").onclick = () => { $("smModal").hidden = true; };
+$("smModal").addEventListener("mousedown", e => { if(e.target === $("smModal")) $("smModal").hidden = true; });
+document.addEventListener("keydown", e => { if(e.key === "Escape" && !$("smModal").hidden) $("smModal").hidden = true; });
+
+(function buildAlignGrid(){
+  const g = $("smAlignGrid"), labels = {7:"↖",8:"↑",9:"↗",4:"←",5:"·",6:"→",1:"↙",2:"↓",3:"↘"};
+  [7,8,9,4,5,6,1,2,3].forEach(a => {
+    const b = document.createElement("button");
+    b.dataset.a = a; b.textContent = labels[a]; b.title = "an"+a; b.type = "button";
+    b.onclick = () => { if(!curStyle()) return; pushHistory(null); curStyle().Alignment = String(a); styleChanged(); smFill(); };
+    g.appendChild(b);
+  });
+})();
+
+function openSM(){
+  if(!styleOrder.length){ styles.Default = newStyleObj("Default"); styleOrder.push("Default"); }
+  if(!smCur || !styles[smCur]) smCur = (selIdx >= 0 && styles[subs[selIdx].style]) ? subs[selIdx].style : styleOrder[0];
+  buildSmNames(); smFill();
+  $("smModal").hidden = false;
+}
+function buildSmNames(){
+  $("smNames").innerHTML = styleOrder.map(n => `<option value="${esc(n)}"${n===smCur?" selected":""}>${esc(n)}</option>`).join("");
+}
+$("smNames").addEventListener("change", e => { smCur = e.target.value; smFill(); });
+
+function setColorUI(p, v){
+  $("sm"+p+"C").value = rgbHexOf(v || "&H00FFFFFF");
+  const op = Math.round((255 - alphaByteOf(v || "&H00FFFFFF")) / 255 * 100);
+  $("sm"+p+"A").value = op; $("sm"+p+"AL").textContent = op + "%";
+}
+function colorFromUI(p){
+  const op = +$("sm"+p+"A").value;
+  return makeAssColor($("sm"+p+"C").value, Math.round((100-op)/100*255));
+}
+function colorField(p){ return p==="Prim" ? "PrimaryColour" : p==="Out" ? "OutlineColour" : "BackColour"; }
+
+function smFill(){
+  const st = curStyle(); if(!st) return;
+  $("smName").value = st.Name;
+  $("smFont").value = st.Fontname || "Arial";
+  $("smSize").value = parseFloat(st.Fontsize) || 20;
+  $("smBold").classList.toggle("on", st.Bold === "-1" || st.Bold === "1");
+  $("smItalic").classList.toggle("on", st.Italic === "-1" || st.Italic === "1");
+  setColorUI("Prim", st.PrimaryColour);
+  setColorUI("Out", st.OutlineColour);
+  setColorUI("Back", st.BackColour);
+  $("smBox3").checked = st.BorderStyle === "3";
+  $("smOutLbl").textContent = st.BorderStyle === "3" ? "Box color" : "Outline color";
+  $("smOutW").value = parseFloat(st.Outline) || 0;
+  $("smShadW").value = parseFloat(st.Shadow) || 0;
+  $("smMl").value = parseFloat(st.MarginL) || 0;
+  $("smMr").value = parseFloat(st.MarginR) || 0;
+  $("smMv").value = parseFloat(st.MarginV) || 0;
+  document.querySelectorAll("#smAlignGrid button").forEach(b => b.classList.toggle("on", b.dataset.a === String(parseInt(st.Alignment)||2)));
+  smPreviewRender();
+}
+function smPreviewRender(){
+  const st = curStyle(); if(!st) return;
+  const span = $("smPrevSpan"), box = $("smPreview");
+  span.removeAttribute("style");
+  applyStyleToSpan(span, st, 0.5);
+  const a = parseInt(st.Alignment)||2;
+  box.style.alignItems = a >= 7 ? "flex-start" : a >= 4 ? "center" : "flex-end";
+  box.style.justifyContent = [1,4,7].includes(a) ? "flex-start" : [3,6,9].includes(a) ? "flex-end" : "center";
+}
+
+function smMut(field, coalesce){ // push history before a style-manager mutation
+  pushHistory(coalesce ? "sm:"+smCur+":"+field : null);
+}
+$("smFont").addEventListener("change", e => { if(curStyle()){ smMut("font"); curStyle().Fontname = e.target.value; styleChanged(); } });
+$("smSize").addEventListener("input", e => { if(curStyle()){ smMut("size", true); curStyle().Fontsize = e.target.value; styleChanged(); } });
+$("smBold").onclick = () => { const st = curStyle(); if(!st) return; smMut("bold"); st.Bold = (st.Bold==="-1"||st.Bold==="1") ? "0" : "-1"; styleChanged(); smFill(); };
+$("smItalic").onclick = () => { const st = curStyle(); if(!st) return; smMut("italic"); st.Italic = (st.Italic==="-1"||st.Italic==="1") ? "0" : "-1"; styleChanged(); smFill(); };
+["Prim","Out","Back"].forEach(p => {
+  $("sm"+p+"C").addEventListener("input", () => { if(curStyle()){ smMut("c"+p, true); curStyle()[colorField(p)] = colorFromUI(p); styleChanged(); } });
+  $("sm"+p+"A").addEventListener("input", () => {
+    $("sm"+p+"AL").textContent = $("sm"+p+"A").value + "%";
+    if(curStyle()){ smMut("a"+p, true); curStyle()[colorField(p)] = colorFromUI(p); styleChanged(); }
+  });
+});
+$("smBox3").addEventListener("change", e => { if(curStyle()){ smMut("box3"); curStyle().BorderStyle = e.target.checked ? "3" : "1"; styleChanged(); smFill(); } });
+$("smOutW").addEventListener("input", e => { if(curStyle()){ smMut("outw", true); curStyle().Outline = e.target.value; styleChanged(); } });
+$("smShadW").addEventListener("input", e => { if(curStyle()){ smMut("shadw", true); curStyle().Shadow = e.target.value; styleChanged(); } });
+$("smMl").addEventListener("input", e => { if(curStyle()){ smMut("ml", true); curStyle().MarginL = e.target.value; styleChanged(); } });
+$("smMr").addEventListener("input", e => { if(curStyle()){ smMut("mr", true); curStyle().MarginR = e.target.value; styleChanged(); } });
+$("smMv").addEventListener("input", e => { if(curStyle()){ smMut("mv", true); curStyle().MarginV = e.target.value; styleChanged(); } });
+
+$("smName").addEventListener("change", e => {
+  const old = smCur, nn = e.target.value.trim();
+  if(!nn || nn === old){ e.target.value = old; return; }
+  if(styles[nn]){ alert(`A style named “${nn}” already exists.`); e.target.value = old; return; }
+  pushHistory(null);
+  styles[nn] = styles[old]; delete styles[old];
+  styles[nn].Name = nn;
+  styleOrder[styleOrder.indexOf(old)] = nn;
+  subs.forEach(s => { if(s.style === old) s.style = nn; });
+  smCur = nn;
+  buildSmNames(); refreshStyleUI(); styleChanged();
+});
+
+$("smNew").onclick = () => {
+  pushHistory(null);
+  const n = uniqueName("New Style");
+  styles[n] = newStyleObj(n); styleOrder.push(n);
+  smCur = n; buildSmNames(); smFill(); refreshStyleUI(); markDirty();
+};
+$("smCopy").onclick = () => {
+  const src = curStyle(); if(!src) return;
+  pushHistory(null);
+  const n = uniqueName(src.Name + " Copy");
+  styles[n] = {...src, Name:n}; styleOrder.push(n);
+  smCur = n; buildSmNames(); smFill(); refreshStyleUI(); markDirty();
+};
+$("smDel").onclick = () => {
+  if(styleOrder.length <= 1){ alert("Can't delete the last style."); return; }
+  const used = subs.filter(s => s.style === smCur).length;
+  if(!confirm(`Delete style “${smCur}”${used ? ` — it's used by ${used} line(s), they'll be reassigned` : ""}?`)) return;
+  pushHistory(null);
+  styleOrder.splice(styleOrder.indexOf(smCur), 1);
+  delete styles[smCur];
+  const fb = styleOrder[0];
+  subs.forEach(s => { if(!styles[s.style]) s.style = fb; });
+  smCur = fb;
+  buildSmNames(); smFill(); refreshStyleUI(); markDirty();
+};
+
+/* ================= autosave (direct to file) ================= */
+let fileHandle = null, autosaveTimer = null, savedAt = null;
+const fsSupported = "showOpenFilePicker" in window;
+
+function updateAsUI(state, extra){
+  const el = $("asInfo");
+  el.classList.remove("on","err");
+  if(state === "on"){ el.classList.add("on"); el.textContent = "● autosave on" + (savedAt ? " — saved " + savedAt : ""); }
+  else if(state === "saving"){ el.classList.add("on"); el.textContent = "● saving…"; }
+  else if(state === "error"){ el.classList.add("err"); el.textContent = "⚠ autosave failed — use Save .ass"; }
+  else if(state === "off" && subs.length){ el.textContent = fsSupported ? "autosave off — use “Load .ass” or drop the file to enable" : "autosave needs Chrome/Edge"; }
+  else el.textContent = "";
+}
+async function ensureRW(h){
+  try{
+    if(await h.queryPermission({mode:"readwrite"}) === "granted") return true;
+    return (await h.requestPermission({mode:"readwrite"})) === "granted";
+  }catch(e){ return false; }
+}
+function scheduleAutosave(){
+  if(!fileHandle) return;
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(autosaveNow, 1200);
+}
+async function autosaveNow(){
+  if(!fileHandle) return;
+  try{
+    updateAsUI("saving");
+    const w = await fileHandle.createWritable();
+    await w.write(buildAss());
+    await w.close();
+    dirty = false; $("dirty").style.display = "none";
+    savedAt = new Date().toLocaleTimeString();
+    updateAsUI("on");
+  }catch(err){
+    console.error("autosave:", err);
+    updateAsUI("error");
+  }
+}
+async function adoptAssHandle(h){
+  if(!h || h.kind !== "file") return false;
+  if(!(await ensureRW(h))){ fileHandle = null; updateAsUI("off"); return false; }
+  fileHandle = h;
+  savedAt = null;
+  updateAsUI("on");
+  return true;
+}
+
+/* ================= file loading ================= */
+$("btnLoadVideo").onclick = () => $("videoInput").click();
+$("btnLoadAss").onclick = async () => {
+  if(!fsSupported){ $("assInput").click(); return; }
+  try{
+    const [h] = await window.showOpenFilePicker({
+      types:[{description:"ASS/SSA subtitles", accept:{"text/plain":[".ass",".ssa"]}}],
+      excludeAcceptAllOption:false
+    });
+    const f = await h.getFile();
+    loadAssFile(f);
+    await adoptAssHandle(h);
+  }catch(err){ /* user cancelled */ }
+};
+$("videoInput").addEventListener("change", e => { if(e.target.files[0]) loadVideoFile(e.target.files[0]); });
+$("assInput").addEventListener("change", e => {
+  if(e.target.files[0]){ fileHandle = null; loadAssFile(e.target.files[0]); updateAsUI("off"); }
+});
+
+function loadVideoFile(f){
+  videoName = f.name;
+  video.src = URL.createObjectURL(f);
+  $("dropHint").style.display = "none";
+  updateInfo();
+}
+function loadAssFile(f){
+  assName = f.name;
+  const rd = new FileReader();
+  rd.onload = () => {
+    parseAss(rd.result);
+    selIdx = -1; smCur = null;
+    undoStack.length = 0; redoStack.length = 0; lastPushTag = null; updateUndoUI();
+    renderGrid(); drawTimeline(); lastOverlayKey="";
+    $("btnExport").disabled = $("btnAddLine").disabled = $("btnSort").disabled = $("btnStyles").disabled = false;
+    dirty = false; $("dirty").style.display="none";
+    updateInfo();
+    if(subs.length) select(0, false);
+  };
+  rd.readAsText(f);
+}
+function updateInfo(){
+  const parts = [];
+  if(videoName) parts.push("🎬 " + videoName);
+  if(subs.length || assName !== "subtitles.ass") parts.push("💬 " + assName + " ("+subs.length+" lines)");
+  $("fileinfo").textContent = parts.join("   ·   ") || "No files loaded";
+}
+
+/* drag & drop anywhere */
+["dragover","drop"].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
+document.addEventListener("drop", e => {
+  // grab FS handles synchronously (Chrome/Edge) so autosave can write back to the dropped .ass
+  const handlePromises = [];
+  if(e.dataTransfer.items){
+    for(const item of e.dataTransfer.items){
+      if(item.kind === "file" && item.getAsFileSystemHandle) handlePromises.push(item.getAsFileSystemHandle());
+    }
+  }
+  const files = [...e.dataTransfer.files];
+  (async () => {
+    const handles = await Promise.all(handlePromises.map(p => p.catch(() => null)));
+    let assHandled = false;
+    for(const h of handles){
+      if(h && h.kind === "file" && /\.(ass|ssa)$/i.test(h.name)){
+        const f = await h.getFile();
+        loadAssFile(f);
+        await adoptAssHandle(h);
+        assHandled = true;
+      }
+    }
+    for(const f of files){
+      if(/\.(ass|ssa)$/i.test(f.name)){
+        if(!assHandled){ fileHandle = null; loadAssFile(f); updateAsUI("off"); }
+      }
+      else if(/^video\//.test(f.type) || /\.(mp4|webm|mov|m4v|mkv)$/i.test(f.name)) loadVideoFile(f);
+    }
+  })();
+});
+
+/* ================= save ================= */
+function markDirty(){ dirty = true; $("dirty").style.display="inline"; scheduleAutosave(); }
+$("btnExport").onclick = () => {
+  const blob = new Blob([buildAss()], {type:"text/plain;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = assName.replace(/\.(ass|ssa)$/i, "") + ".edited.ass";
+  a.click();
+  dirty = false; $("dirty").style.display="none";
+};
+window.addEventListener("beforeunload", e => {
+  if(dirty && fileHandle){ clearTimeout(autosaveTimer); autosaveNow(); }
+  if(dirty){ e.preventDefault(); e.returnValue=""; }
+});
+
+/* test hook (harmless in normal use) */
+window.__assEditor = { toSec, fmt, parseAss, buildAss, makeAssColor, rgbHexOf, alphaByteOf,
+  renderGrid, setTime, undo, redo, splitAtPlayhead, select,
+  getSubs: () => subs, getStyles: () => styles };
+
+})();
+</script>
+</body>
+</html>
