@@ -12,6 +12,7 @@ A free, browser-based editor for `.ass` / `.ssa` subtitle files. Load a video an
 - Split a subtitle at the playhead (`S` or `Ctrl+B`)
 - Undo / redo for everything (`Ctrl+Z` / `Ctrl+Y`), up to 200 steps
 - Aegisub-style Style Manager: create/copy/rename/delete styles, colors with opacity, outline width, shadow, opaque box (BorderStyle 3), 3×3 alignment, margins, live preview
+- Font picker backed by your installed system fonts (Local Font Access API in Chrome/Edge, with a common-fonts fallback elsewhere)
 - Autosave straight back to your `.ass` file on disk (Chrome/Edge, File System Access API) — plus a manual "Save .ass" download that works in any browser
 
 ## Usage

@@ -228,7 +228,8 @@
       </div>
       <div id="smRight">
         <div class="smRow"><label>Name</label><input type="text" id="smName" style="flex:1"></div>
-        <div class="smRow"><label>Font</label><input type="text" id="smFont" style="flex:1"><input type="number" id="smSize" min="1" max="400" step="1" title="Font size"><button class="tgl" id="smBold" title="Bold">B</button><button class="tgl" id="smItalic" style="font-style:italic" title="Italic">I</button></div>
+        <div class="smRow"><label>Font</label><input type="text" id="smFont" style="flex:1" list="fontList" placeholder="Type or pick a font…"><button class="btn mini" id="smFontsBtn" title="Load the fonts installed on this computer">⟳ fonts</button><input type="number" id="smSize" min="1" max="400" step="1" title="Font size"><button class="tgl" id="smBold" title="Bold">B</button><button class="tgl" id="smItalic" style="font-style:italic" title="Italic">I</button></div>
+        <datalist id="fontList"></datalist>
         <div class="smRow"><label>Text color</label><input type="color" id="smPrimC"><input type="range" id="smPrimA" min="0" max="100" value="100" title="Opacity"><span class="opLbl" id="smPrimAL">100%</span></div>
         <div class="smRow"><label id="smOutLbl">Outline color</label><input type="color" id="smOutC"><input type="range" id="smOutA" min="0" max="100" value="100" title="Opacity"><span class="opLbl" id="smOutAL">100%</span></div>
         <div class="smRow"><label>Shadow color</label><input type="color" id="smBackC"><input type="range" id="smBackA" min="0" max="100" value="100" title="Opacity"><span class="opLbl" id="smBackAL">100%</span></div>
@@ -904,7 +905,34 @@ function openSM(){
   if(!smCur || !styles[smCur]) smCur = (selIdx >= 0 && styles[subs[selIdx].style]) ? subs[selIdx].style : styleOrder[0];
   buildSmNames(); smFill();
   $("smModal").hidden = false;
+  if(!fontsLoaded) loadSystemFonts(); // inside the click gesture, so the permission prompt can show
 }
+
+/* ---- system fonts (Local Font Access API, Chrome/Edge) ---- */
+let fontsLoaded = false;
+async function loadSystemFonts(){
+  let fams = [];
+  try{
+    if("queryLocalFonts" in window){
+      const fonts = await window.queryLocalFonts();
+      fams = [...new Set(fonts.map(f => f.family))];
+    }
+  }catch(e){ /* permission denied or unsupported — fall back below */ }
+  if(!fams.length){
+    // fallback: probe a list of common fonts for availability
+    const common = ["Arial","Arial Black","Arial Narrow","Avenir","Avenir Next","American Typewriter",
+      "Baskerville","Bebas Neue","Bradley Hand","Chalkboard SE","Comic Sans MS","Copperplate",
+      "Courier New","Didot","Futura","Georgia","Gill Sans","Helvetica","Helvetica Neue","Impact",
+      "Lato","Lucida Grande","Menlo","Monaco","Montserrat","Open Sans","Optima","Oswald","Palatino",
+      "Roboto","Rockwell","Segoe UI","SignPainter","Tahoma","Times New Roman","Trebuchet MS","Verdana"];
+    try{ fams = common.filter(f => document.fonts.check(`12px "${f}"`)); }catch(e){ fams = common; }
+  }
+  fams.sort((a,b) => a.localeCompare(b));
+  $("fontList").innerHTML = fams.map(f => `<option value="${esc(f)}">`).join("");
+  fontsLoaded = fams.length > 0;
+  $("smFontsBtn").textContent = fontsLoaded ? `✓ ${fams.length} fonts` : "⟳ fonts";
+}
+$("smFontsBtn").onclick = () => { fontsLoaded = false; loadSystemFonts(); };
 function buildSmNames(){
   $("smNames").innerHTML = styleOrder.map(n => `<option value="${esc(n)}"${n===smCur?" selected":""}>${esc(n)}</option>`).join("");
 }
@@ -954,7 +982,7 @@ function smPreviewRender(){
 function smMut(field, coalesce){ // push history before a style-manager mutation
   pushHistory(coalesce ? "sm:"+smCur+":"+field : null);
 }
-$("smFont").addEventListener("change", e => { if(curStyle()){ smMut("font"); curStyle().Fontname = e.target.value; styleChanged(); } });
+$("smFont").addEventListener("input", e => { if(curStyle()){ smMut("font", true); curStyle().Fontname = e.target.value; styleChanged(); } });
 $("smSize").addEventListener("input", e => { if(curStyle()){ smMut("size", true); curStyle().Fontsize = e.target.value; styleChanged(); } });
 $("smBold").onclick = () => { const st = curStyle(); if(!st) return; smMut("bold"); st.Bold = (st.Bold==="-1"||st.Bold==="1") ? "0" : "-1"; styleChanged(); smFill(); };
 $("smItalic").onclick = () => { const st = curStyle(); if(!st) return; smMut("italic"); st.Italic = (st.Italic==="-1"||st.Italic==="1") ? "0" : "-1"; styleChanged(); smFill(); };
